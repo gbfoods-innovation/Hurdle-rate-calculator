@@ -735,6 +735,10 @@ function init(){
   $('capNo').addEventListener('click',()=>{S.capexPos=false;syncInputs();render();});
   document.querySelectorAll('[data-gate]').forEach(b=>b.addEventListener('click',()=>{
     const g=b.dataset.gate; S.gates=(S.gates||[]).includes(g)?S.gates.filter(x=>x!==g):[...(S.gates||[]),g];
+    // StratFit + Feasibility is only valid together with Viability
+    if(S.gates.includes('StratFit')&&S.gates.includes('Feasibility')&&!S.gates.includes('Viability')){
+      if(g==='Viability') S.gates=S.gates.filter(x=>x!=='Feasibility'); else S.gates.push('Viability');
+    }
     syncInputs(); render();
   }));
   $('hasCapYes').addEventListener('click',()=>{S.hasCapex=true;syncInputs();render();});
