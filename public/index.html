@@ -276,19 +276,13 @@ footer b{color:var(--ink-soft)}
         <div class="stamp">
           <div class="medal NONE" id="medal">—</div>
           <div>
-            <div class="rk-lab">Best Tier Achieved</div>
+            <div class="rk-lab">Tier</div>
             <div class="rk NONE" id="rank">—</div>
             <div class="why" id="why"></div>
             <div class="effns" id="effns"></div>
           </div>
         </div>
 
-        <div class="sec" id="slideRankSec">
-          <div class="slide-rank" id="slideRankBox">
-            <span class="sr-lab">Rank to input in slide</span>
-            <span class="sr-val" id="slideRankVal">—</span>
-          </div>
-        </div>
 
         <div class="sec">
           <div class="res-head"><p class="eyebrow" style="margin:0">Result</p>
@@ -432,7 +426,7 @@ function evRD(row,c){
   const r=row.rdRule;
   if(r==='GE_5'){
     if(c.stratFit) return {text:'N/A (StratFit only)',status:'na'};
-    return {text:'≥ 5x',status:c.rdRoi>=5?'pass':'fail',warn:c.rdRoi>=5&&c.rdRoi<=10};
+    return {text:'≥ 5x',status:c.rdRoi>=5?'pass':'fail',warn:c.rdRoi>=5&&c.rdRoi<10};
   }
   if(r==='GT_5'||r==='GT_10'){
     if(c.stratFit) return {text:'N/A (StratFit only)',status:'na'};
@@ -570,18 +564,17 @@ function render(){
   for(const t of ['GOLD','SILVER','BRONZE']) if(tiers[t].achieved){best=t;break;}
 
   const slideRank=computeSlideRank(c,tiers,best);
-  const srBox=$('slideRankBox');
-  srBox.className='slide-rank '+tierClass(slideRank);
-  const srVal=$('slideRankVal');
-  srVal.className='sr-val '+tierClass(slideRank);
-  srVal.textContent = slideRank==='NO TIER' ? '❌ NO TIER' : (MEDAL[slideRank]+' '+slideRank);
 
-  $('medal').className='medal '+tierClass(best);
-  $('medal').textContent=MEDAL[best];
-  $('rank').className='rk '+tierClass(best);
-  $('rank').textContent = best==='NO TIER' ? '❌ NO TIER' : (MEDAL[best]+' '+best);
-  $('miniM').textContent=MEDAL[best]; $('miniT').textContent=best;
-  $('why').textContent=explain(best,tiers,cl);
+  // The verdict shows the tier to report: the achieved tier, or the tier reached once the
+  // failing hurdles are met (they stay red in the Result table).
+  $('medal').className='medal '+tierClass(slideRank);
+  $('medal').textContent=MEDAL[slideRank];
+  $('rank').className='rk '+tierClass(slideRank);
+  $('rank').textContent = slideRank==='NO TIER' ? '❌ NO TIER' : (MEDAL[slideRank]+' '+slideRank);
+  $('miniM').textContent=MEDAL[slideRank]; $('miniT').textContent=slideRank;
+  $('why').textContent = (best==='NO TIER' && slideRank!=='NO TIER')
+    ? 'Hurdles not met for '+slideRank.toLowerCase()+': '+CRITS.filter((cr,i)=>tiers[slideRank].cells[i].status==='fail').map(cr=>cr.label).join(', ')+' (shown in red below).'
+    : explain(best,tiers,cl);
   $('effns').textContent = c.multi
     ? 'Evaluated NS (Extensions): MIN per SKU = '+k(c.effNS)
     : incMode
@@ -680,7 +673,6 @@ function render(){
     $('rank').className='rk NONE'; $('rank').textContent='Select a gate';
     $('why').textContent='You must select a gate to show the result.'; $('effns').textContent='';
     $('miniM').textContent='⚠️'; $('miniT').textContent='Select a gate';
-    $('slideRankBox').className='slide-rank NONE'; $('slideRankVal').className='sr-val NONE'; $('slideRankVal').textContent='—';
     $('restab').innerHTML='<tbody><tr><td class="hd" style="text-align:center;padding:16px">You must select a gate to show the result.</td></tr></tbody>';
   }
 }
