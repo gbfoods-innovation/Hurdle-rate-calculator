@@ -177,6 +177,10 @@ input[readonly]{background:#EEF1F5;color:var(--ink-soft);cursor:not-allowed;bord
 .btn.ghost{background:#fff;color:var(--ink-soft);border-color:#D4DAE4}
 .btn.ghost:hover{border-color:var(--navy-int);color:var(--navy-int)}
 .btn:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font:inherit;font-size:12.5px;font-weight:700;border:1px solid #D4DAE4;background:#fff;color:var(--ink-soft);border-radius:999px;padding:6px 12px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}
+.chips button:focus-visible,.seg button:focus-visible{outline:2px solid var(--navy-int);outline-offset:2px}
 .toast{font-size:12px;color:var(--pass);font-weight:700;align-self:center;opacity:0;transition:opacity .2s}
 .toast.show{opacity:1}
 
@@ -215,7 +219,7 @@ footer b{color:var(--ink-soft)}
       <div class="sec">
         <p class="eyebrow"><span class="n">1</span> Project Scope</p>
         <div class="fields">
-          <div class="field"><label for="bu">BU</label><select id="bu"></select></div>
+          <div class="field full"><label>Countries involved <span class="hint">(one or more · multi-country = one shared project)</span></label><div class="chips" id="buChips" role="group" aria-label="Countries involved"></div></div>
           <div class="field"><label for="platform">Platform</label><select id="platform"></select></div>
           <div class="field full"><label for="family">Family</label><select id="family"></select></div>
           <div class="field"><label for="ptype">Project Type</label><select id="ptype"></select></div>
@@ -345,17 +349,30 @@ function pdetails(pt){ return [...new Set(DATA.rules.filter(r=>r.ptype===pt).map
 function rule(pt,pd,tier){ return DATA.rules.find(r=>r.ptype===pt&&r.pdetail===pd&&r.tier===tier); }
 function clusterOf(pt,pd){ const r=DATA.rules.find(x=>x.ptype===pt&&x.pdetail===pd); return r?r.cluster:'—'; }
 function refOf(family,bu){ return DATA.ref[family+'||'+bu] || {n:0,med5:0,med10:0,gm:null}; }
+const PLAT_ORDER=['Broth','Soups & Ready Meals','Noodles','Sauces','Sauces D&L','Local Jewels','Rest'];
+function busLabel(){ return S.bus.join(' + '); }
+// Multi-country = one shared project: TIER1 if any country is TIER1; NS medians = most demanding
+// country; family GM reference = simple average of the countries that have one.
+function scopeRef(){
+  const refs=S.bus.map(b=>({bu:b,...refOf(S.family,b)}));
+  const pick=k=>refs.reduce((a,x)=>x[k]>a[k]?x:a,refs[0]);
+  const gms=refs.filter(x=>x.gm!=null);
+  return {refs, n:refs.reduce((a,x)=>a+x.n,0),
+    med5:pick('med5').med5, med5From:pick('med5').bu, med10:pick('med10').med10, med10From:pick('med10').bu,
+    gm:gms.length?gms.reduce((a,x)=>a+x.gm,0)/gms.length:null, gmFrom:gms.map(x=>x.bu)};
+}
+function scopeTier(){ return S.bus.some(b=>DATA.buTier[b]==='TIER1')?'TIER1':'TIER2'; }
 
-const EX = { bu:"Belgium", platform:"Noodles", family:"Noodles",
+const EX = { bus:["Belgium"], platform:"Noodles", family:"Noodles",
   ptype:"Extensions", pdetail:"Line Extensions", nsTotal:900, nsInc:0, gmPct:47, gmImpact:0,
   incNM:0, rdRoi:0, capexPos:true, gates:['Viability'], hasCapex:false, skus:[900,800,700] };
 let S = structuredClone(EX);
 
 function stratOnly(){ return Array.isArray(S.gates) && S.gates.length===1 && S.gates[0]==='StratFit'; }
 function ctxOf(){
-  const buTier = DATA.buTier[S.bu] || 'TIER2';
+  const buTier = scopeTier();
   const fl = DATA.floors[buTier];
-  const r = refOf(S.family,S.bu);
+  const r = scopeRef();
   const familyGM = r.gm;
   const gmThreshold = Math.max(familyGM==null?0:familyGM, 0.35);
   const skusN = S.skus.filter(x=>typeof x==='number'&&x>0);
@@ -590,11 +607,12 @@ function render(){
 
   const r=c.r;
   const refRows=[
-    ['BU Tier', c.buTier],
-    ['GM% Family (BU)', r.gm==null?['no data',true]:pf(r.gm)],
+    ...(S.bus.length>1?[['Countries', busLabel()]]:[]),
+    ['BU Tier', S.bus.length>1?c.buTier+' (strictest country)':c.buTier],
+    [S.bus.length>1?'GM% Family (avg of countries)':'GM% Family (BU)', r.gm==null?['no data',true]:pf(r.gm)],
     ['# SKUs Family-BU', r.n>0?nf.format(r.n):['no data',true]],
-    ['Top-5 NS Median', r.med5>0?k(r.med5):['—',true]],
-    ['Top-10 NS Median', r.med10>0?k(r.med10):['—',true]],
+    ['Top-5 NS Median', r.med5>0?k(r.med5)+(S.bus.length>1?' ('+r.med5From+')':''):['—',true]],
+    ['Top-10 NS Median', r.med10>0?k(r.med10)+(S.bus.length>1?' ('+r.med10From+')':''):['—',true]],
     ['Floor Silver / Bronze', k(c.fl.silver)+' / '+k(c.fl.bronze)],
     ['Cap Silver / Bronze', k(c.silverCap)+' / '+k(c.bronzeCap)],
     ['Eff. Silver hurdle (Ext.)', k(c.silverHurdle)],
@@ -687,14 +705,17 @@ function renderResultTable(c){
   $('restab').innerHTML='<thead>'+head+'</thead><tbody>'+hur+val+'</tbody>';
 }
 function fill(sel,arr,val){ sel.innerHTML=arr.map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join(''); }
+function renderBuChips(){
+  $('buChips').innerHTML=DATA.buList.map(b=>`<button type="button" data-bu="${b}" aria-pressed="${S.bus.includes(b)}">${b}</button>`).join('');
+}
 function refreshPlatform(){
-  const plats=DATA.platListByBU[S.bu]||DATA.platList||[];
+  const plats=S.bus.length>1?PLAT_ORDER:(DATA.platListByBU[S.bus[0]]||PLAT_ORDER);
   if(!plats.includes(S.platform)) S.platform=plats[0]||'';
   fill($('platform'),plats,S.platform);
 }
 function refreshFamily(){
   const fams = S.platform==='Local Jewels'
-    ? (DATA.localJewelsByBU[S.bu]||[]).slice()
+    ? [...new Set(S.bus.flatMap(b=>DATA.localJewelsByBU[b]||[]))]
     : (DATA.platformFamilies[S.platform]||[]);
   if(!fams.includes(S.family)) S.family=fams[0]||'';
   fill($('family'),fams,S.family);
@@ -721,7 +742,7 @@ function renderSkuInputs(){
   });
 }
 function syncInputs(){
-  $('bu').value=S.bu; $('platform').value=S.platform; $('family').value=S.family;
+  renderBuChips(); $('platform').value=S.platform; $('family').value=S.family;
   $('ptype').value=S.ptype; $('pdetail').value=S.pdetail;
   $('nsTotal').value=S.nsTotal; $('nsInc').value=S.nsInc; $('gmPct').value=S.gmPct;
   $('gmImpact').value=S.gmImpact; $('incNM').value=S.incNM; $('rdRoi').value=S.rdRoi;
@@ -732,12 +753,17 @@ function syncInputs(){
 function num(id){ const v=$(id).value; return v===''?0:parseFloat(v); }
 
 function init(){
-  fill($('bu'),DATA.buList,S.bu);
   refreshPlatform();
   fill($('ptype'),ptypes(),S.ptype);
   refreshFamily(); refreshDetail(); renderSkuInputs(); syncInputs();
 
-  $('bu').addEventListener('change',e=>{S.bu=e.target.value;refreshPlatform();refreshFamily();render();});
+  $('buChips').addEventListener('click',e=>{
+    const b=e.target.closest('[data-bu]'); if(!b) return;
+    const bu=b.dataset.bu;
+    if(S.bus.includes(bu)){ if(S.bus.length===1) return; S.bus=S.bus.filter(x=>x!==bu); }
+    else S.bus=DATA.buList.filter(x=>x===bu||S.bus.includes(x));
+    renderBuChips(); refreshPlatform(); refreshFamily(); render();
+  });
   $('platform').addEventListener('change',e=>{S.platform=e.target.value;refreshFamily();render();});
   $('family').addEventListener('change',e=>{S.family=e.target.value;render();});
   $('ptype').addEventListener('change',e=>{S.ptype=e.target.value;refreshDetail();render();});
@@ -758,7 +784,7 @@ function init(){
   $('hasCapYes').addEventListener('click',()=>{S.hasCapex=true;syncInputs();render();});
   $('hasCapNo').addEventListener('click',()=>{S.hasCapex=false;syncInputs();render();});
   $('addSku').addEventListener('click',()=>{S.skus.push(null);renderSkuInputs();render();});
-  $('exampleBtn').addEventListener('click',()=>{S=structuredClone(EX);fill($('bu'),DATA.buList,S.bu);refreshPlatform();fill($('ptype'),ptypes(),S.ptype);refreshFamily();refreshDetail();renderSkuInputs();syncInputs();render();});
+  $('exampleBtn').addEventListener('click',()=>{S=structuredClone(EX);renderBuChips();refreshPlatform();fill($('ptype'),ptypes(),S.ptype);refreshFamily();refreshDetail();renderSkuInputs();syncInputs();render();});
   $('resetValuesBtn').addEventListener('click',()=>{
     ['nsTotal','nsInc','gmPct','gmImpact','incNM'].forEach(id=>S[id]='');
     S.rdRoi=0; S.capexPos=false; S.gates=[]; S.hasCapex=false; S.skus=[null];
@@ -809,9 +835,9 @@ function exportImage(){
   x.fillStyle='#FFFFFF';x.fillRect(0,0,W,H);
   // title line
   x.textBaseline='alphabetic';x.textAlign='left';
-  x.fillStyle='#0B1F3A';const tt=fit(`${S.bu} · ${S.platform} · ${S.family}  —  ${S.ptype} / ${S.pdetail}`,tableW,13,'800');
+  x.fillStyle='#0B1F3A';const tt=fit(`${busLabel()} · ${S.platform} · ${S.family}  —  ${S.ptype} / ${S.pdetail}`,tableW,13,'800');
   x.font='800 '+tt+'px '+SANS;
-  x.fillText(`${S.bu} · ${S.platform} · ${S.family}  —  ${S.ptype} / ${S.pdetail}`,P,ty-9);
+  x.fillText(`${busLabel()} · ${S.platform} · ${S.family}  —  ${S.ptype} / ${S.pdetail}`,P,ty-9);
   // table rows clipped to rounded outer
   const tx=P, colX=i=>tx+rankW+i*critW;
   x.save(); rr(tx,ty,tableW,hH+hHu+hV,8); x.clip();
@@ -844,7 +870,7 @@ function exportImage(){
   rr(tx,ty,tableW,hH+hHu+hV,8);x.stroke();
   // footer
   x.textAlign='left';x.textBaseline='alphabetic';
-  const scopeTxt=`Scope: ${S.bu} · ${S.platform} · ${S.family} · ${S.ptype} / ${S.pdetail}`;
+  const scopeTxt=`Scope: ${busLabel()} · ${S.platform} · ${S.family} · ${S.ptype} / ${S.pdetail}`;
   x.fillStyle='#55617A';const sf=fit(scopeTxt,tableW,10,'700');
   x.font='700 '+sf+'px '+SANS;
   x.fillText(scopeTxt,P,H-19);
@@ -855,7 +881,7 @@ function exportImage(){
   const safe=s=>String(s).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_');
   cv.toBlob(b=>{
     const u=URL.createObjectURL(b),a=document.createElement('a');
-    a.href=u; a.download=`Hurdle_${safe(S.bu)}_${safe(S.family)}_${safe(d.best)}.png`;
+    a.href=u; a.download=`Hurdle_${safe(S.bus.join('-'))}_${safe(S.family)}_${safe(d.best)}.png`;
     document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(u);
     const t=$('toast');t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1600);
   },'image/png');
