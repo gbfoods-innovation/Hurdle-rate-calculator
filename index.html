@@ -229,12 +229,13 @@ footer b{color:var(--ink-soft)}
           <div class="field" id="f-nsInc"><label for="nsInc">NS Y3 incremental <span class="hint">(k€)</span></label><input type="number" id="nsInc" step="50"></div>
           <div class="field" id="f-gmPct"><label for="gmPct">Project GM% <span class="hint">(%)</span></label><input type="number" id="gmPct" step="0.5"></div>
           <div class="field" id="f-gmImpact"><label for="gmImpact">GM Impact <span class="hint">(€, Efficiencies)</span></label><input type="number" id="gmImpact" step="1000"></div>
-          <div class="field full" id="f-stratfit"><label>Is this project going through StratFit gate this cycle?</label>
-            <div class="seg" role="group" aria-label="Is this project going through StratFit gate this cycle?">
-              <button type="button" id="stratNo" aria-pressed="true">No</button>
-              <button type="button" id="stratYes" aria-pressed="false">Yes</button>
+          <div class="field full" id="f-gates"><label>Gate(s) to pass <span class="hint">(select one or more)</span></label>
+            <div class="seg" role="group" aria-label="Gates to pass">
+              <button type="button" data-gate="StratFit" aria-pressed="false">StratFit</button>
+              <button type="button" data-gate="Viability" aria-pressed="false">Viability</button>
+              <button type="button" data-gate="Feasibility" aria-pressed="false">Feasibility</button>
             </div>
-            <p class="hint" style="margin:2px 0 0;line-height:1.4">ⓘ If the project is passing StratFit only, R&amp;D ROI is not yet available. If the project is passing StratFit and other gates (Viability / Feasibility), it is required.</p>
+            <p class="hint" id="gatesHint" style="margin:2px 0 0;line-height:1.4"></p>
           </div>
           <div class="field" id="f-incNM"><label for="incNM">Inc. Net Margin Y1 <span class="hint">(k€)</span></label><input type="number" id="incNM" step="10"></div>
           <div class="field" id="f-rdRoi"><label for="rdRoi">R&amp;D ROI <span class="hint">(x)</span></label><input type="number" id="rdRoi" step="0.1"></div>
@@ -346,9 +347,10 @@ function refOf(family,bu){ return DATA.ref[family+'||'+bu] || {n:0,med5:0,med10:
 
 const EX = { bu:"Belgium", platform:"Noodles", family:"Noodles",
   ptype:"Extensions", pdetail:"Line Extensions", nsTotal:900, nsInc:0, gmPct:47, gmImpact:0,
-  incNM:0, rdRoi:0, capexPos:true, stratFit:false, hasCapex:false, skus:[900,800,700] };
+  incNM:0, rdRoi:0, capexPos:true, gates:[], hasCapex:false, skus:[900,800,700] };
 let S = structuredClone(EX);
 
+function stratOnly(){ return Array.isArray(S.gates) && S.gates.length===1 && S.gates[0]==='StratFit'; }
 function ctxOf(){
   const buTier = DATA.buTier[S.bu] || 'TIER2';
   const fl = DATA.floors[buTier];
@@ -356,7 +358,7 @@ function ctxOf(){
   const familyGM = r.gm;
   const gmThreshold = Math.max(familyGM==null?0:familyGM, 0.35);
   const skusN = S.skus.filter(x=>typeof x==='number'&&x>0);
-  const multi = (S.ptype==='Extensions' && skusN.length>0);
+  const multi = (S.ptype==='Extensions' && !stratOnly() && skusN.length>0);
   const effNS = multi ? Math.min(...skusN) : (S.nsTotal||0);
   // NS caps for Extensions (Excel _Helpers L40/L41, M40/M41). Always applied.
   const silverCap = buTier==='TIER1'?1000:500;
@@ -367,7 +369,7 @@ function ctxOf(){
   return {buTier,fl,r,familyGM,gmThreshold,multi,effNS,
     nsInc:S.nsInc||0, gmPct:(S.gmPct||0)/100, gmImpact:S.gmImpact||0,
     incNM:S.incNM||0, rdRoi:S.rdRoi||0, capexPos:!!S.capexPos,
-    stratFit:!!S.stratFit, hasCapex:S.hasCapex===true,
+    stratFit:stratOnly(), hasCapex:S.hasCapex===true,
     med5:r.med5, med10:r.med10,
     silverCap, bronzeCap, silverHurdle, bronzeHurdle};
 }
@@ -398,7 +400,7 @@ function evNM(row,c){
   if(!row||!row.avail) return {text:'',status:'na'};
   const r=row.apRule;
   if(r==='INC_NM_GE0_Y1'||r==='NM_GE0_Y1'){
-    if(c.stratFit) return {text:'N/A (StratFit)',status:'na'};
+    if(c.stratFit) return {text:'N/A (StratFit only)',status:'na'};
     const label=r==='INC_NM_GE0_Y1'?'Inc. NM Y1 ≥ 0':'NM Y1 ≥ 0';
     return {text:label,status:c.incNM>=0?'pass':'fail'};
   }
@@ -408,7 +410,7 @@ function evRD(row,c){
   if(!row||!row.avail) return {text:'',status:'na'};
   const r=row.rdRule;
   if(r==='GT_5'||r==='GT_10'){
-    if(c.stratFit) return {text:'N/A (StratFit)',status:'na'};
+    if(c.stratFit) return {text:'N/A (StratFit only)',status:'na'};
     if(r==='GT_5'){const ok=row.tier==='BRONZE'?c.rdRoi>=5:c.rdRoi>5;return {text:'> 5x',status:ok?'pass':'fail'};}
     return {text:'> 10x',status:c.rdRoi>10?'pass':'fail'};
   }
@@ -522,7 +524,8 @@ function tierClass(t){ return t==='NO TIER'?'NONE':t; }
 function render(){
   const isExt=(S.ptype==='Extensions');
   const nsInput=$('nsTotal');
-  if(isExt){                                   // NS Y3 total = sum of SKUs, locked
+  const sOnly=stratOnly();
+  if(isExt && !sOnly){                         // NS Y3 total = sum of SKUs, locked
     const sum=S.skus.reduce((a,b)=>a+(typeof b==='number'&&b>0?b:0),0);
     S.nsTotal=sum; nsInput.value=sum||''; nsInput.readOnly=true;
   } else { nsInput.readOnly=false; }
@@ -602,8 +605,8 @@ function render(){
     return `<div class="kv"><span class="k">${key}</span><span class="v ${muted?'muted':''}">${text}</span></div>`;
   }).join('');
 
-  $('skuResultSec').style.display = isExt ? '' : 'none';
-  if(isExt){
+  $('skuResultSec').style.display = (isExt && !sOnly) ? '' : 'none';
+  if(isExt && !sOnly){
     let Ts=nsHurdleFor('SILVER',c), Tb=nsHurdleFor('BRONZE',c);
     const skusN=S.skus.map((x,idx)=>({i:idx+1,ns:x})).filter(o=>typeof o.ns==='number'&&o.ns>0);
     let rows='', worst=null, ORD={'NO TIER':0,'BRONZE':1,'SILVER':2,'GOLD':3};
@@ -632,10 +635,15 @@ function render(){
   $('f-rdRoi').classList.toggle('off',!rel.rdRoi || c.stratFit);
   $('f-hascapex').classList.toggle('off',!rel.capex);
   $('f-capex').classList.toggle('off',!rel.capex || !c.hasCapex);
-  $('skuSec').style.opacity = isExt?'1':'.45';
-  $('skuNote').textContent = isExt
-    ? 'Each SKU is evaluated separately. The global rank uses Min(NS per SKU) for the NS test.'
-    : 'SKU detail only applies to Extensions project types.';
+  const skuOn = isExt && !sOnly;
+  $('skuSec').style.opacity = skuOn?'1':'.45';
+  $('skuSec').querySelectorAll('input,button').forEach(el=>el.disabled=!skuOn);
+  $('skuNote').textContent = !isExt ? 'SKU detail only applies to Extensions project types.'
+    : sOnly ? 'Not required when passing StratFit only — enter NS Y3 total directly above.'
+    : 'Each SKU is evaluated separately. The global rank uses Min(NS per SKU) for the NS test.';
+  $('gatesHint').textContent = !S.gates.length ? 'ⓘ Select the gate(s) this project is passing this cycle.'
+    : sOnly ? 'ⓘ StratFit only: R&D ROI and Inc. Net Margin are not required yet.'+(isExt?' Enter NS Y3 total directly (no SKU detail).':'')
+    : 'ⓘ R&D ROI and Inc. Net Margin are required.'+(isExt?' NS comes from the SKU detail.':'');
 }
 
 function explain(best,tiers,cl){
@@ -704,7 +712,7 @@ function syncInputs(){
   $('nsTotal').value=S.nsTotal; $('nsInc').value=S.nsInc; $('gmPct').value=S.gmPct;
   $('gmImpact').value=S.gmImpact; $('incNM').value=S.incNM; $('rdRoi').value=S.rdRoi;
   $('capYes').setAttribute('aria-pressed',S.capexPos); $('capNo').setAttribute('aria-pressed',!S.capexPos);
-  $('stratYes').setAttribute('aria-pressed',!!S.stratFit); $('stratNo').setAttribute('aria-pressed',!S.stratFit);
+  document.querySelectorAll('[data-gate]').forEach(b=>b.setAttribute('aria-pressed',(S.gates||[]).includes(b.dataset.gate)));
   $('hasCapYes').setAttribute('aria-pressed',S.hasCapex===true); $('hasCapNo').setAttribute('aria-pressed',S.hasCapex!==true);
 }
 function num(id){ const v=$(id).value; return v===''?0:parseFloat(v); }
@@ -725,15 +733,17 @@ function init(){
   });
   $('capYes').addEventListener('click',()=>{S.capexPos=true;syncInputs();render();});
   $('capNo').addEventListener('click',()=>{S.capexPos=false;syncInputs();render();});
-  $('stratYes').addEventListener('click',()=>{S.stratFit=true;syncInputs();render();});
-  $('stratNo').addEventListener('click',()=>{S.stratFit=false;syncInputs();render();});
+  document.querySelectorAll('[data-gate]').forEach(b=>b.addEventListener('click',()=>{
+    const g=b.dataset.gate; S.gates=(S.gates||[]).includes(g)?S.gates.filter(x=>x!==g):[...(S.gates||[]),g];
+    syncInputs(); render();
+  }));
   $('hasCapYes').addEventListener('click',()=>{S.hasCapex=true;syncInputs();render();});
   $('hasCapNo').addEventListener('click',()=>{S.hasCapex=false;syncInputs();render();});
   $('addSku').addEventListener('click',()=>{S.skus.push(null);renderSkuInputs();render();});
   $('exampleBtn').addEventListener('click',()=>{S=structuredClone(EX);fill($('bu'),DATA.buList,S.bu);refreshPlatform();fill($('ptype'),ptypes(),S.ptype);refreshFamily();refreshDetail();renderSkuInputs();syncInputs();render();});
   $('resetValuesBtn').addEventListener('click',()=>{
     ['nsTotal','nsInc','gmPct','gmImpact','incNM'].forEach(id=>S[id]='');
-    S.rdRoi=0; S.capexPos=false; S.stratFit=false; S.hasCapex=false; S.skus=[null];
+    S.rdRoi=0; S.capexPos=false; S.gates=[]; S.hasCapex=false; S.skus=[null];
     renderSkuInputs(); syncInputs(); render();
     const t=$('toast');t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1600);
   });
