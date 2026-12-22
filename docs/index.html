@@ -176,6 +176,7 @@ input[readonly]{background:#EEF1F5;color:var(--ink-soft);cursor:not-allowed;bord
 .btn.primary:hover{background:var(--navy-2)}
 .btn.ghost{background:#fff;color:var(--ink-soft);border-color:#D4DAE4}
 .btn.ghost:hover{border-color:var(--navy-int);color:var(--navy-int)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
 .toast{font-size:12px;color:var(--pass);font-weight:700;align-self:center;opacity:0;transition:opacity .2s}
 .toast.show{opacity:1}
 
@@ -347,7 +348,7 @@ function refOf(family,bu){ return DATA.ref[family+'||'+bu] || {n:0,med5:0,med10:
 
 const EX = { bu:"Belgium", platform:"Noodles", family:"Noodles",
   ptype:"Extensions", pdetail:"Line Extensions", nsTotal:900, nsInc:0, gmPct:47, gmImpact:0,
-  incNM:0, rdRoi:0, capexPos:true, gates:[], hasCapex:false, skus:[900,800,700] };
+  incNM:0, rdRoi:0, capexPos:true, gates:['Viability'], hasCapex:false, skus:[900,800,700] };
 let S = structuredClone(EX);
 
 function stratOnly(){ return Array.isArray(S.gates) && S.gates.length===1 && S.gates[0]==='StratFit'; }
@@ -644,6 +645,19 @@ function render(){
   $('gatesHint').textContent = !S.gates.length ? 'ⓘ Select the gate(s) this project is passing this cycle.'
     : sOnly ? 'ⓘ StratFit only: R&D ROI and Inc. Net Margin are not required yet.'+(isExt?' Enter NS Y3 total directly (no SKU detail).':'')
     : 'ⓘ R&D ROI and Inc. Net Margin are required.'+(isExt?' NS comes from the SKU detail.':'');
+
+  // No gate selected: block the result until the user picks at least one gate
+  const noGate=!S.gates.length;
+  $('exportBtn').disabled=noGate;
+  document.querySelectorAll('.verdict details.det').forEach(d=>{d.style.display=noGate?'none':''; if(!noGate&&d.id==='skuResultSec'&&!(isExt&&!sOnly)) d.style.display='none';});
+  if(noGate){
+    $('medal').className='medal NONE'; $('medal').textContent='⚠️';
+    $('rank').className='rk NONE'; $('rank').textContent='Select a gate';
+    $('why').textContent='You must select a gate to show the result.'; $('effns').textContent='';
+    $('miniM').textContent='⚠️'; $('miniT').textContent='Select a gate';
+    $('slideRankBox').className='slide-rank NONE'; $('slideRankVal').className='sr-val NONE'; $('slideRankVal').textContent='—';
+    $('restab').innerHTML='<tbody><tr><td class="hd" style="text-align:center;padding:16px">You must select a gate to show the result.</td></tr></tbody>';
+  }
 }
 
 function explain(best,tiers,cl){
@@ -751,7 +765,7 @@ function init(){
     renderSkuInputs(); syncInputs(); render();
     const t=$('toast');t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1600);
   });
-  $('exportBtn').addEventListener('click',exportImage);
+  $('exportBtn').addEventListener('click',()=>{ if(S.gates.length) exportImage(); });
   $('exportMatrixBtn').addEventListener('click',exportMatrix);
   render();
 }
