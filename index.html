@@ -229,11 +229,12 @@ footer b{color:var(--ink-soft)}
           <div class="field" id="f-nsInc"><label for="nsInc">NS Y3 incremental <span class="hint">(k€)</span></label><input type="number" id="nsInc" step="50"></div>
           <div class="field" id="f-gmPct"><label for="gmPct">Project GM% <span class="hint">(%)</span></label><input type="number" id="gmPct" step="0.5"></div>
           <div class="field" id="f-gmImpact"><label for="gmImpact">GM Impact <span class="hint">(€, Efficiencies)</span></label><input type="number" id="gmImpact" step="1000"></div>
-          <div class="field full" id="f-stratfit"><label>StratFit gate approval?</label>
-            <div class="seg" role="group" aria-label="StratFit gate approval">
+          <div class="field full" id="f-stratfit"><label>Is this project going through StratFit gate this cycle?</label>
+            <div class="seg" role="group" aria-label="Is this project going through StratFit gate this cycle?">
               <button type="button" id="stratNo" aria-pressed="true">No</button>
               <button type="button" id="stratYes" aria-pressed="false">Yes</button>
             </div>
+            <p class="hint" style="margin:2px 0 0;line-height:1.4">ⓘ If the project is passing StratFit only, R&amp;D ROI is not yet available. If the project is passing StratFit and other gates (Viability / Feasibility), it is required.</p>
           </div>
           <div class="field" id="f-incNM"><label for="incNM">Inc. Net Margin Y1 <span class="hint">(k€)</span></label><input type="number" id="incNM" step="10"></div>
           <div class="field" id="f-rdRoi"><label for="rdRoi">R&amp;D ROI <span class="hint">(x)</span></label><input type="number" id="rdRoi" step="0.1"></div>
